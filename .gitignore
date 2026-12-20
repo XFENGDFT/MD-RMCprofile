@@ -1,0 +1,6 @@
+# Only source, documentation, and dependency declarations belong in this repository.
+*
+!/.gitignore
+!/*.py
+!/README.md
+!/requirements.txt
