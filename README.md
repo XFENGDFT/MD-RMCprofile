@@ -4,22 +4,44 @@
 
 从周期性 MD 超胞轨迹模拟中子对分布函数，或以实验约化对分布函数 $G(r)$ 为目标，交替精修晶格和离子位置。拟合时每个原子只能使用自身某一帧的完整三维分数坐标。程序记录来源帧、晶格变化、三段误差、几何检查和单胞折叠轨迹。
 
-## 快速开始
+## 下载和一键安装
 
-使用 Python 3.10 及以上版本。仓库只提供源代码、文档和合成测试。请在数据目录中运行，并将脚本路径替换为实际路径。
+[下载源码 ZIP](https://github.com/XFENGDFT/MD-RMCprofile/archive/refs/heads/main.zip) · [安装部署与离线打包](INSTALL.md) · [模拟、精修与结果判读](GUIDE.md)
 
-```bash
-python -m pip install -r requirements.txt
-python md_rmc.py --task simulate --dump dump.xyz --out simulation
-python md_rmc.py --task fit --model model.xyz --dump dump.xyz --unit POSCAR --gr G.dat --out fit
+| 使用场景 | 安装 | 验证与示例 |
+| --- | --- | --- |
+| Windows x64 联网 | 完整解压源码，双击 [install.bat](install.bat)。缺少可用 Python 时会下载项目专用解释器 | 看到 `Installation verified` 后双击 [run.bat](run.bat) |
+| Windows x64 离线 | 在联网电脑用 `python make_offline.py` 生成完整 ZIP，复制到目标机，解压后双击 `install.bat` | 无需预装 Python。双击 `run.bat` |
+| Linux 或集群 | 使用 64 位 Python 3.10+，在项目目录执行 `sh install.sh` | 执行 `sh run.sh` |
+
+安装脚本在项目内创建 `.venv`，安装 NumPy 和 SciPy，自动测试两帧 MD 模拟、晶格与离子联合精修。无参数启动仅生成独立的 `mdrmc_demo_*` **合成示例**。已有实验数据请按下文显式选择任务。可选的 Numba、原生 RMCProfile 和 NEP 需另行配置。
+
+### 用自己的数据运行
+
+在数据目录打开 PowerShell，将下方路径改为实际安装位置。基础安装可直接使用 `--engine python`。
+
+```powershell
+$run = 'D:\Tools\MD-RMCprofile\run.bat'
+& $run --task simulate --engine python --dump dump.xyz --out simulation
+& $run --task fit --engine python --model model.xyz --dump dump.xyz --unit POSCAR --gr G.dat --out fit
 ```
+
+Linux 在数据目录执行以下命令。每次运行请指定新的或空的输出目录。
+
+```sh
+run="$HOME/MD-RMCprofile/run.sh"
+sh "$run" --task simulate --engine python --dump dump.xyz --out simulation
+sh "$run" --task fit --engine python --model model.xyz --dump dump.xyz --unit POSCAR --gr G.dat --out fit
+```
+
+下文中的 `python md_rmc.py` 可直接替换为 PowerShell 的 `& $run` 或 Linux 的 `sh "$run"`。若直接调用 Python，请使用安装目录下的 `.venv` 解释器和脚本完整路径。
 
 模拟默认使用 `--engine python`，拟合默认使用独立安装的 [RMCProfile 6.7.9](https://rmcprofile.ornl.gov/)。Windows 可传入 `--rmcprofile "D:\RMCProfile_package\exe\rmcprofile.exe"`，也可设置 `RMCPROFILE_DIR` 为含 `exe` 的安装根目录，或把可执行文件加入 `PATH`。两种任务都可以显式指定下列计算后端。
 
 | 参数 | 原子对计数方法 |
 | --- | --- |
 | `--engine python` | NumPy 枚举原子对，适合小体系和对照测试 |
-| `--engine numba` | 先执行 `python -m pip install numba`。使用多线程编译循环，可用 `NUMBA_NUM_THREADS` 指定线程数 |
+| `--engine numba` | 源码安装时执行 `.\install.bat --numba` 或 `sh install.sh --numba`。使用多线程编译循环，可用 `NUMBA_NUM_THREADS` 指定线程数 |
 | `--engine rmcprofile` | 调用 RMCProfile 静态计算分波，再还原各元素对的整数计数 |
 
 ### 模拟超胞轨迹
@@ -67,7 +89,7 @@ python md_rmc.py --task fit --model model.xyz --dump dump.xyz --unit POSCAR --gr
 - 核对实验的 $Q$ 区间、窗函数和散射长度。默认参数沿用本工具的开发样例，其他仪器和样品应明确指定参数。
 
 ```bash
-python md_rmc.py --task fit --unit unit.vasp --gr measured.dat --qmin 0.45 --qmax 31.5 --window lorch --dr 0.005 --qdamp 0 --targets 2 4 5 --moves 50000 --seed 42 --refine-angles --out fit_angles
+python md_rmc.py --task fit --engine python --unit unit.vasp --gr measured.dat --qmin 0.45 --qmax 31.5 --window lorch --dr 0.005 --qdamp 0 --targets 2 4 5 --moves 50000 --seed 42 --refine-angles --out fit_angles
 ```
 
 `--window box` 表示矩形窗。`--b Cu=7.718 --b S=2.847` 可覆盖天然元素相干散射长度，单位为 fm。内置常见元素数值参考 [NIST NCNR 散射长度表](https://www.ncnr.nist.gov/resources/n-lengths/list.html)。未收录的元素须手动提供数值。只支持实数散射长度，未建模吸收、磁散射或多相比例。
@@ -96,8 +118,7 @@ $$
 普通拟合使用 NumPy 和 SciPy。大体系可使用 `--engine numba` 加速整套原子对重新计数。对有相应训练势的体系，可选择额外的静态检查。
 
 ```bash
-python -m pip install ase calorine
-python md_rmc.py --task fit --model model.xyz --dump dump.xyz --unit POSCAR --gr G.dat --strategy auto --nep nep.txt --out fit_checked
+python md_rmc.py --task fit --engine python --model model.xyz --dump dump.xyz --unit POSCAR --gr G.dat --strategy auto --nep nep.txt --out fit_checked
 ```
 
 - 每段令 $u_j=R_w(I_j)/R_{w,j}^{\rm limit}$。最佳构型及晶格试探先比较 $\sum_j\max(0,u_j-1)^2$，平局再比较 $\max_j u_j$ 和 $\sum_j u_j^2/3$。达标的区间不能抵消其他区间的超差。三段阈值和实验点权重在运行中固定。
@@ -190,8 +211,18 @@ RMC 快照包含优化早期状态，累积文件仅供查看搜索轨迹。统�
 
 ## 验证
 
-```bash
-python -m unittest -v
+在项目目录使用安装后的环境。Windows PowerShell 执行
+
+```powershell
+.\install.bat --check
+.\.venv\Scripts\python.exe -m unittest -v
+```
+
+Linux 执行
+
+```sh
+sh install.sh --check
+.venv/bin/python -m unittest -v
 ```
 
 测试使用临时生成的合成数据，覆盖独立正弦积分、球壳归一化、显式周期镜像枚举、三斜晶格、跨边界移动、原子 ID、错误输入、阈值相等和刚超限、未收敛路径、多随机种子混合帧反演及折叠占位。另有逐帧均值和标准差、分波、独立轴长、单角和双角变化、短接触计数及晶格与离子联合精修测试。缺少 RMCProfile 或可选的 Numba 时，相关测试会明确显示跳过。

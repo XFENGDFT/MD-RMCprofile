@@ -11,11 +11,11 @@ import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 
 import md_rmc
+from demo import example, reference_histogram
 from lattice import unit_vectors
 from pdf_model import PairPDF, Spectrum
 from rmc_native import find_executable
 from structures import ContactEnvelope, Frame, cell_parameters, wrap, xyz_frames
-from test_md_rmc import example, reference_histogram
 
 
 class Tasks(unittest.TestCase):

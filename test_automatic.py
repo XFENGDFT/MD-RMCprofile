@@ -9,13 +9,13 @@ from unittest.mock import patch
 import numpy as np
 
 import md_rmc
+from demo import example, reference_histogram
 from adaptive import interval_weights, local_direction, propose
 from guards import TrajectoryBounds, pairs_within
 from lattice import LatticeSearch, balanced_rank
 from nep_guard import PotentialGuard
 from pdf_model import Spectrum
 from structures import ContactEnvelope, Snapshot, site_mapping, read_poscar
-from test_md_rmc import example, reference_histogram
 
 
 class AutomaticFit(unittest.TestCase):
