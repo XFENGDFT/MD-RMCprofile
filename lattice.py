@@ -33,6 +33,12 @@ def rank(rw, targets):
     return float(np.max(rw / targets)), objective(rw, targets)
 
 
+def balanced_rank(rw, targets):
+    """Measure joint distance to the acceptable region before breaking ties."""
+    excess = np.maximum(rw / targets - 1.0, 0.0)
+    return float(excess @ excess), *rank(rw, targets)
+
+
 @dataclass
 class LatticeSearch:
     reference: np.ndarray
@@ -47,8 +53,10 @@ class LatticeSearch:
     evaluations: int = 0
     invalid: int = 0
 
-    def sweep(self, pdf, spectrum, frac, hist, rw, step):
+    def sweep(self, pdf, spectrum, frac, hist, rw, step, *, prefer_rank=False, potential=None):
         """One bounded pattern search. Recompute every trial from fractional positions."""
+        score = balanced_rank if prefer_rank else objective
+        trials = []
         level = len(self.log)
         # Revisit the coarse scale after ions have had a chance to move.
         spacing = 0.5 ** max(level, 1)
@@ -85,17 +93,33 @@ class LatticeSearch:
                     deformation = np.linalg.solve(self.matrix @ self.reference, cell)
                     stretch = np.linalg.svd(deformation, compute_uv=False).min()
                     if stretch * self.minimum_contact < pdf.dr / 2:
-                        self.invalid += 1
-                        continue
+                        raise ValueError("Affine lower bound falls in the zero-distance bin.")
                 except (ValueError, np.linalg.LinAlgError):
                     self.invalid += 1
+                    if prefer_rank:
+                        trials.append(
+                            dict(offsets=trial.tolist(), accepted=False, reason="invalid_cell")
+                        )
                     continue
                 counts = self.histogram(candidate, frac, "lattice")
                 errors = spectrum.rw(candidate.curve(counts))
                 self.evaluations += 1
-                if spectrum.converged(errors) or objective(errors, spectrum.targets) < objective(
+                accept = spectrum.converged(errors) or score(errors, spectrum.targets) < score(
                     rw, spectrum.targets
-                ):
+                )
+                physical = potential.check(frac, cell) if accept and potential else None
+                if physical and physical["rejection"]:
+                    accept = False
+                if prefer_rank:
+                    trials.append(
+                        dict(
+                            offsets=trial.tolist(),
+                            rw_percent=errors.tolist(),
+                            accepted=accept,
+                            potential=physical,
+                        )
+                    )
+                if accept:
                     pdf, hist, rw = candidate, counts, errors
                     self.offsets = trial
                 if spectrum.converged(rw):
@@ -113,6 +137,7 @@ class LatticeSearch:
                 changed=not np.array_equal(previous, self.offsets),
                 evaluations=self.evaluations,
                 invalid_cells=self.invalid,
+                trials=trials,
             )
         )
         print(

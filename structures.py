@@ -24,6 +24,22 @@ def wrap(frac):
 
 
 @dataclass
+class Snapshot:
+    step: int
+    source: np.ndarray
+    rw: np.ndarray
+    cell: np.ndarray
+    lattice_round: int
+
+    @property
+    def key(self):
+        return self.step, self.lattice_round
+
+    def positions(self, frames):
+        return frames[self.source, np.arange(len(self.source))]
+
+
+@dataclass
 class Frame:
     cell: np.ndarray
     species: np.ndarray
@@ -176,8 +192,8 @@ def face_heights(cell):
     return 1 / np.linalg.norm(np.linalg.inv(cell), axis=0)
 
 
-def periodic_rms(frac, reference, cell):
-    """Shortest image per atom, including oblique cells."""
+def periodic_squared(frac, reference, cell):
+    """Squared shortest-image distances, including oblique cells."""
     diff = frac - reference
     diff -= np.rint(diff)
     squared = np.sum((diff @ cell) ** 2, axis=1)
@@ -193,7 +209,11 @@ def periodic_rms(frac, reference, cell):
             d2 = np.sum(((candidates + offset) @ cell) ** 2, axis=1)
             np.minimum(shortest, d2, out=shortest)
         squared[far] = shortest
-    return float(np.sqrt(squared.mean()))
+    return squared
+
+
+def periodic_rms(frac, reference, cell):
+    return float(np.sqrt(periodic_squared(frac, reference, cell).mean()))
 
 
 def site_mapping(model, unit, matrix):

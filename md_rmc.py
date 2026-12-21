@@ -2,7 +2,6 @@
 
 import argparse
 from contextlib import contextmanager
-from dataclasses import dataclass
 import hashlib
 import json
 import mmap
@@ -12,11 +11,15 @@ import tempfile
 import numpy as np
 
 import simulation
+from adaptive import optimize_auto
+from guards import TrajectoryBounds
 from lattice import LatticeSearch, objective, rank
+from nep_guard import PotentialGuard, calculator
 from pdf_model import DEFAULT_TARGETS, PairPDF, read_spectrum
 from rmc_native import find_executable, native_histogram, write_rmc6f
 from structures import (
     ContactEnvelope,
+    Snapshot,
     align_frame,
     cell_parameters,
     contact_limits,
@@ -32,7 +35,7 @@ from structures import (
 
 
 @contextmanager
-def trajectory(path, model, pdf):
+def trajectory(path, model, pdf, bounds=None):
     """Cache one pass over XYZ on disk. Retain the multiplicity of all MD samples."""
     contacts = ContactEnvelope(pdf)
     rms = []
@@ -45,7 +48,7 @@ def trajectory(path, model, pdf):
                 raise ValueError(
                     f"Overlapping atoms or unresolved distance in MD frame {index + 1}."
                 )
-            rms.append(periodic_rms(frac, model.frac, pdf.cell))
+            rms.append(bounds.observe(frac) if bounds else periodic_rms(frac, model.frac, pdf.cell))
             time = float(frame.time) if frame.time is not None else None
             if time is not None and not np.isfinite(time):
                 raise ValueError("Nonfinite MD time.")
@@ -53,26 +56,12 @@ def trajectory(path, model, pdf):
             cache.write(frac.tobytes())
         if len(rms) < 2:
             raise ValueError("dump.xyz must contain at least two complete MD frames.")
+        if bounds:
+            bounds.prepare(contacts)
         cache.flush()
         with mmap.mmap(cache.fileno(), 0, access=mmap.ACCESS_READ) as buffer:
             frames = np.ndarray((len(rms), pdf.n, 3), dtype=np.float64, buffer=buffer)
             yield frames, contacts, times, rms
-
-
-@dataclass
-class Snapshot:
-    step: int
-    source: np.ndarray
-    rw: np.ndarray
-    cell: np.ndarray
-    lattice_round: int
-
-    @property
-    def key(self):
-        return self.step, self.lattice_round
-
-    def positions(self, frames):
-        return frames[self.source, np.arange(len(self.source))]
 
 
 def optimize(pdf, spectrum, frames, limits, start, hist, moves, seed, save_every, lattice=None):
@@ -241,7 +230,10 @@ def counter(engine, executable, spectrum, out):
 
 
 def fit(args, model, unit, matrix, spectrum, pdf, histogram, out):
-    with trajectory(args.dump, model, pdf) as (frames, contacts, times, rms):
+    mapping = site_mapping(model, unit, matrix)
+    evaluate = calculator(args.nep, model.species) if args.nep else None
+    bounds = TrajectoryBounds(model, pdf, mapping) if args.strategy == "auto" else None
+    with trajectory(args.dump, model, pdf, bounds) as (frames, contacts, times, rms):
         limits = contacts.limits
         lattice = None
         if not args.fixed_cell:
@@ -255,14 +247,57 @@ def fit(args, model, unit, matrix, spectrum, pdf, histogram, out):
                 minimum_contact=limits.min(),
             )
         start = int(np.argmin(rms))
+        potential = PotentialGuard(evaluate, frames, start) if evaluate else None
         out.mkdir(exist_ok=True, parents=True)
         print(f"Using complete MD frame {start + 1}/{len(frames)} closest to model.xyz", flush=True)
         first = histogram(pdf, frames[start], "initial")
         save_every = args.save_every or max(1, (args.moves + 19) // 20)
-        best, incremental, history, stats = optimize(
-            pdf, spectrum, frames, limits, start, first, args.moves, args.seed, save_every, lattice
-        )
+        if bounds:
+            with (out / "decisions.jsonl").open("w", encoding="utf-8") as log:
+                best, incremental, history, stats = optimize_auto(
+                    pdf,
+                    spectrum,
+                    frames,
+                    start,
+                    first,
+                    args.moves,
+                    args.seed,
+                    save_every,
+                    lattice,
+                    bounds,
+                    histogram,
+                    log,
+                    args.patience,
+                    potential,
+                )
+        else:
+            best, incremental, history, stats = optimize(
+                pdf,
+                spectrum,
+                frames,
+                limits,
+                start,
+                first,
+                args.moves,
+                args.seed,
+                save_every,
+                lattice,
+            )
+            stats["stop_reason"] = (
+                "converged" if spectrum.converged(best.rw) else "budget_exhausted"
+            )
         final = best.positions(frames)
+        if bounds and bounds.violation(final):
+            raise ArithmeticError("Best structure violates the learned MD bounds.")
+        if potential:
+            check = potential.check(final, best.cell)
+            if check["rejection"]:
+                raise ArithmeticError("Best structure failed the final NEP check.")
+            stats["potential_check"] = dict(
+                **check,
+                frames=(potential.indices + 1).tolist(),
+                tested_cells=len(potential.references),
+            )
         refined = pdf.with_cell(best.cell)
         verified = histogram(refined, final, "best")
         if not np.array_equal(verified, incremental):
@@ -271,6 +306,8 @@ def fit(args, model, unit, matrix, spectrum, pdf, histogram, out):
         rw = spectrum.rw(curve)
         if not np.allclose(best.rw, rw, rtol=1e-9, atol=1e-8):
             raise ArithmeticError("Final Rw failed full recomputation.")
+        if spectrum.converged(best.rw) != spectrum.converged(rw):
+            raise ArithmeticError("Recomputed Rw changed the convergence decision.")
         reference_contacts = contact_limits(final, model.cell, pdf.types)
         if np.any(reference_contacts < limits - 1e-9):
             raise ArithmeticError("Final hard contact constraint failed in the MD metric.")
@@ -306,7 +343,8 @@ def fit(args, model, unit, matrix, spectrum, pdf, histogram, out):
                 "Warning: nearest-neighbor counts exceed the MD short-distance envelope.",
                 flush=True,
             )
-        mapping = site_mapping(model, unit, matrix)
+        if bounds and (outside or not rms_in_range):
+            raise ArithmeticError("Exported structure failed trajectory diagnostics.")
         write_rmc6f(out / "best.rmc6f", refined, final, mapping=mapping)
         columns = [spectrum.r, spectrum.obs, curve, spectrum.obs - curve]
         header = "r_A,Gobs,Gcalc,Gobs_minus_Gcalc"
@@ -351,6 +389,9 @@ def fit(args, model, unit, matrix, spectrum, pdf, histogram, out):
         order = ["1-4", "1-10", "full"]
         summary = dict(
             converged=spectrum.converged(rw),
+            strategy=args.strategy,
+            potential_screened=potential is not None,
+            physical_bounds=bounds.report(final) if bounds else None,
             **stats,
             seed=args.seed,
             move_budget=args.moves,
@@ -411,7 +452,7 @@ def fit(args, model, unit, matrix, spectrum, pdf, histogram, out):
             ],
         )
     print(
-        "Converged" if summary["converged"] else "Budget exhausted",
+        summary["stop_reason"],
         "Best Rw (%)",
         summary["rw_percent"],
         flush=True,
@@ -421,6 +462,8 @@ def fit(args, model, unit, matrix, spectrum, pdf, histogram, out):
 
 def run(args):
     sim = args.task == "simulate"
+    if args.nep and (sim or args.strategy != "auto"):
+        raise ValueError("--nep requires --task fit --strategy auto.")
     out = args.out or Path("simulation" if sim else "fit")
     if out.exists() and any(out.iterdir()):
         raise FileExistsError(f"Use an empty --out folder to protect existing files: {out}")
@@ -430,6 +473,8 @@ def run(args):
         raise ValueError("Sigma weighting and lattice options require --task fit.")
     if args.moves < 0 or args.seed < 0 or (args.save_every is not None and args.save_every < 1):
         raise ValueError("Invalid move budget, seed, or snapshot interval.")
+    if args.patience < 1:
+        raise ValueError("--patience must be a positive number of proposals.")
     if args.lattice_rounds < 1 or not 0 < args.strain_limit < 1 or not 0 < args.angle_limit < 180:
         raise ValueError(
             "Require positive lattice rounds, 0 < strain limit < 1 and 0 < angle limit < 180."
@@ -446,6 +491,8 @@ def run(args):
         model, matrix = read_model(args.model, unit, args.repeats)
         spectrum = read_spectrum(args.gr, args.targets, args.use_sigma)
         paths = {k: getattr(args, k) for k in ("model", "dump", "unit", "gr")}
+        if args.nep:
+            paths["nep"] = args.nep
     values = dict(pair.split("=") for pair in args.b)
     if len(values) != len(args.b):
         raise ValueError("Repeated --b scattering length override.")
@@ -530,6 +577,21 @@ def parser():
         help="Inclusive Rw limits in percent (default: 2 4 5)",
     )
     p.add_argument("--moves", type=int, default=50000)
+    p.add_argument(
+        "--nep", type=Path, help="Optional NEP model for energy and force checks in auto mode"
+    )
+    p.add_argument(
+        "--strategy",
+        choices=["auto", "classic"],
+        default="auto",
+        help="Automatic adaptive search or the original single-ion annealing",
+    )
+    p.add_argument(
+        "--patience",
+        type=int,
+        default=40,
+        help="Auto mode: consecutive proposals without improvement before a restart",
+    )
     p.add_argument("--save-every", type=int, help="Snapshot interval in attempted moves")
     p.add_argument("--seed", type=int, default=42)
     sim = p.add_argument_group("trajectory simulation")
