@@ -2,10 +2,10 @@
 
 import argparse
 import hashlib
+from io import BytesIO
 import json
 from pathlib import Path
 import re
-from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -45,8 +45,7 @@ def dependencies(cache):
 def build(output, cache=None):
     if output.exists():
         raise FileExistsError(f"Choose a new ZIP name: {output}")
-    with TemporaryDirectory(dir=output.parent) as tmp:
-        archive = Path(tmp) / "offline.zip"
+    with BytesIO() as archive:
         with ZipFile(archive, "w", compression=ZIP_DEFLATED) as dest:
             for name in FILES:
                 dest.write(ROOT / name, "MD-RMCprofile/" + name)
@@ -63,7 +62,9 @@ def build(output, cache=None):
         with ZipFile(archive) as check:
             if len(check.namelist()) != len(FILES) + 3 or check.testzip() is not None:
                 raise ValueError("Incomplete archive")
-        archive.rename(output)
+        # Create the verified ZIP in its destination so it inherits the folder's permissions.
+        with output.open("xb") as stream:
+            stream.write(archive.getbuffer())
     print(hashlib.sha256(output.read_bytes()).hexdigest(), output)
 
 
