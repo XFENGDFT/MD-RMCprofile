@@ -76,7 +76,12 @@ def write_control(folder, pdf, spectrum):
     # Native G(r) is only a carrier for calculating g_ab. The fitting objective
     # uses the original observed grid and the independently applied Q window.
     r = pdf.r[pdf.r <= spectrum.r[-1] + 1e-10]
-    obs = np.interp(r, spectrum.r, spectrum.obs, left=0.0)
+    # Simulation has no experimental data. Use the uniform-density baseline
+    # solely as the static control file required by the native executable.
+    if spectrum.obs is None:
+        obs = -4 * np.pi * pdf.density * r
+    else:
+        obs = np.interp(r, spectrum.r, spectrum.obs, left=0.0)
     np.savetxt(
         folder / "static.gr",
         np.column_stack((r, obs)),

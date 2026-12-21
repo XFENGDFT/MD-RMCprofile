@@ -1,13 +1,15 @@
 """Reduced neutron PDF on the RMCProfile histogram grid, in angstrom units."""
 
+from copy import copy
 from itertools import product
 
 import numpy as np
 from scipy.fft import rfft, irfft, next_fast_len
 from scipy.special import sici
 
-from structures import face_heights
+from structures import check_cell, face_heights
 
+DEFAULT_TARGETS = (2.0, 4.0, 5.0)
 
 # Bound coherent scattering lengths in fm, from the NIST NCNR table.
 SCATTERING = {
@@ -53,7 +55,7 @@ SCATTERING = {
 class Spectrum:
     """Keep every supplied observation. Only calculated values are interpolated."""
 
-    def __init__(self, data, targets=(3.0, 4.0, 5.0), use_sigma=False):
+    def __init__(self, data, targets=DEFAULT_TARGETS, use_sigma=False):
         if (
             data.ndim != 2
             or len(data) < 2
@@ -96,7 +98,7 @@ class Spectrum:
         return result
 
     def converged(self, rw):
-        return bool(np.all(rw < self.targets))
+        return bool(np.all(np.asarray(rw) <= self.targets))
 
 
 def read_spectrum(path, targets, use_sigma):
@@ -127,10 +129,12 @@ class FourierWindow:
 
             def primitive(q):
                 return (sici((a + x) * q)[0] + sici((a - x) * q)[0]) / (2 * np.pi * a)
+
         elif window == "box":
 
             def primitive(q):
                 return q / np.pi * np.sinc(q * x / np.pi)
+
         else:
             raise ValueError("Unknown Q window.")
         self.size = next_fast_len(6 * n + 1, real=True)
@@ -151,8 +155,6 @@ class PairPDF:
         self.types = np.array([self.labels.index(s) for s in model.species])
         self.counts = np.bincount(self.types)
         self.n = len(self.types)
-        self.volume = np.linalg.det(self.cell)
-        self.density = self.n / self.volume
         if set(lengths) - set(self.labels):
             raise ValueError("Scattering override for an element absent from the model.")
         table = SCATTERING | lengths
@@ -182,10 +184,23 @@ class PairPDF:
         if support is None:
             support = min(self.obs_r[-1] + 5.0, max(self.obs_r[-1] + 2.0, min(heights) / 2 - dr))
             support = min(support, min(heights) - 2 * dr)
-        if not np.isfinite(support) or support < self.obs_r[-1]:
+        # A decimal limit and the same grid endpoint can differ by one ULP.
+        if not np.isfinite(support) or np.nextafter(support, np.inf) < self.obs_r[-1]:
             raise ValueError("Radial support must cover the entire supplied spectrum.")
         self.size = int(np.ceil(support / dr - 1e-10))
         self.cutoff = (self.size + 0.5) * dr
+        self._set_cell(self.cell)
+        self.r = np.arange(1, self.size + 1) * dr
+        self.shell = 4 * np.pi * dr * (self.r**2 + dr**2 / 12)
+        self.factor = 4 * np.pi * self.r / self.shell
+        self.filter = FourierWindow(self.size, dr, qmin, qmax, window)
+        self.damping = np.exp(-0.5 * (qdamp * self.obs_r) ** 2)
+
+    def _set_cell(self, cell):
+        self.cell = check_cell(cell)
+        self.volume = float(np.linalg.det(self.cell))
+        self.density = self.n / self.volume
+        heights = face_heights(self.cell)
         if self.cutoff >= min(heights):
             raise ValueError("Radial support reaches a self-image. Use a larger MD supercell.")
         self.tile = np.floor(2 * self.cutoff / heights).astype(int) + 1
@@ -195,11 +210,18 @@ class PairPDF:
             for v in product(*[(0,) if n == 1 else (0, -1, 1) for n in self.tile])
             if any(v)
         ]
-        self.r = np.arange(1, self.size + 1) * dr
-        self.shell = 4 * np.pi * dr * (self.r**2 + dr**2 / 12)
-        self.factor = 4 * np.pi * self.r / self.shell
-        self.filter = FourierWindow(self.size, dr, qmin, qmax, window)
-        self.damping = np.exp(-0.5 * (qdamp * self.obs_r) ** 2)
+
+    def with_cell(self, cell):
+        """Retain composition, radial support and Q grid during lattice refinement."""
+        result = copy(self)
+        result._set_cell(cell)
+        return result
+
+    def partials(self, hist):
+        """Dimensionless unwindowed g_ab on the pair grid."""
+        a, b = self.pairs
+        scale = self.volume * (1 + (a == b).astype(int)) / (self.counts[a] * self.counts[b])
+        return hist * scale[:, None] / self.shell
 
     def curve(self, hist, *, delta=False):
         raw = np.einsum("i,ij->j", self.pair_weights, hist) * self.factor
@@ -208,7 +230,7 @@ class PairPDF:
         values = self.filter.apply(raw)
         return np.interp(self.obs_r, np.r_[0.0, self.r], np.r_[0.0, values]) * self.damping
 
-    def around(self, origin, others, kinds, floors=None):
+    def around(self, origin, others, kinds, floors=None, reference_cell=None):
         """Include all images in the radial support, even across a half-box face."""
         diff = others - origin
         diff -= np.rint(diff)
@@ -217,8 +239,11 @@ class PairPDF:
         def accumulate(vectors, pairs, lower=None):
             cart = vectors @ self.cell
             d2 = np.einsum("ij,ij->i", cart, cart)
-            if lower is not None and np.any(d2 < np.maximum(lower - 1e-9, 0.0) ** 2):
-                return False
+            if lower is not None:
+                # Hard contacts are defined in the undeformed MD metric.
+                ref = cart if reference_cell is None else vectors @ reference_cell
+                if np.any(np.einsum("ij,ij->i", ref, ref) < np.maximum(lower - 1e-9, 0.0) ** 2):
+                    return False
             inside = d2 < self.cutoff**2
             bins = np.floor(np.sqrt(d2[inside]) / self.dr + 0.5).astype(int) - 1
             if np.any(bins < 0):
@@ -248,12 +273,12 @@ class PairPDF:
             hist += self.around(origin, frac[i + 1 :], kinds)
         return hist
 
-    def change(self, frac, atom, position, limits):
+    def change(self, frac, atom, position, limits, reference_cell=None):
         keep = np.arange(self.n) != atom
         others = frac[keep]
         kinds = self.pair_index[self.types[atom], self.types[keep]]
         floors = limits[self.types[atom], self.types[keep]]
-        new = self.around(position, others, kinds, floors)
+        new = self.around(position, others, kinds, floors, reference_cell)
         if new is None:
             return None
         return new - self.around(frac[atom], others, kinds)

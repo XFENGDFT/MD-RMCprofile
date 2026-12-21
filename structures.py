@@ -138,8 +138,13 @@ def read_model(path, unit, repeats=None):
     model = next(frames, None)
     if model is None or next(frames, None) is not None:
         raise ValueError("model.xyz must contain exactly one frame.")
+    return model, supercell_matrix(model, unit, repeats)
+
+
+def supercell_matrix(model, unit, repeats=None):
+    """Verify the integer cell mapping and stoichiometry for a reference frame."""
     transform = np.rint(model.cell @ np.linalg.inv(unit.cell)).astype(int)
-    if fallback is not None and not np.array_equal(transform, np.diag(repeats)):
+    if repeats is not None and not np.array_equal(transform, np.diag(repeats)):
         raise ValueError("--repeats disagrees with model.xyz.")
     if not np.allclose(transform @ unit.cell, model.cell, atol=2e-5, rtol=1e-6):
         raise ValueError("model.xyz is not an integer supercell of the POSCAR.")
@@ -147,7 +152,7 @@ def read_model(path, unit, repeats=None):
     composition = {s: n * copies for s, n in Counter(unit.species).items()}
     if copies < 1 or Counter(model.species) != composition:
         raise ValueError("POSCAR composition times det(S) differs from model.xyz.")
-    return model, transform
+    return transform
 
 
 def align_frame(frame, model):
@@ -178,7 +183,8 @@ def periodic_rms(frac, reference, cell):
     squared = np.sum((diff @ cell) ** 2, axis=1)
     heights = face_heights(cell)
     far = squared > (min(heights) / 2) ** 2
-    if far.any() and not np.allclose(heights, np.linalg.norm(cell, axis=1)):
+    gram = cell @ cell.T
+    if far.any() and not np.array_equal(gram, np.diag(np.diag(gram))):
         # A shorter vector has |fractional component k| <= length / height[k].
         bound = np.floor(np.sqrt(squared.max()) / heights + 0.5).astype(int)
         candidates = diff[far]
@@ -211,26 +217,72 @@ def site_mapping(model, unit, matrix):
     return repeats, site + 1, index
 
 
-def contact_limits(frac, cell, types):
-    """Shortest observed unlike/like pair distances up to half the minimum height."""
+def nearest_distances(frac, cell, types):
+    """Nearest neighbor of each species per atom, censored at half a face height."""
     cutoff = min(face_heights(cell)) / 2
     lengths = np.linalg.norm(cell, axis=1)
     orthogonal = np.allclose(cell @ cell.T, np.diag(lengths**2), atol=1e-10, rtol=0)
     groups = [frac[types == i] for i in range(types.max() + 1)]
-    limits = np.full((len(groups), len(groups)), cutoff)
+    nearest = {}
     for i, group in enumerate(groups):
         if orthogonal:
             tree = cKDTree((group * lengths) % lengths, boxsize=lengths)
         else:
-            # All pairs within the cutoff have fractional differences in [-1/2, 1/2].
             images = np.array(list(product((-1, 0, 1), repeat=3)))
-            tree = cKDTree((group + images[:, None, :]).reshape(-1, 3) @ cell)
-        for j in range(i, len(groups)):
-            points = groups[j] * lengths if orthogonal else groups[j] @ cell
+            points = (group + images[:, None, :]).reshape(-1, 3) @ cell
+            tree = cKDTree(points)
+        for j, other in enumerate(groups):
+            points = (other * lengths) % lengths if orthogonal else other @ cell
             k = 2 if i == j else 1
             distances = tree.query(points, k=[k], distance_upper_bound=cutoff)[0]
-            limits[i, j] = limits[j, i] = min(cutoff, distances.min())
-    return limits
+            nearest[j, i] = np.minimum(distances.ravel(), cutoff)
+    return nearest
+
+
+def contact_limits(frac, cell, types):
+    """Shortest observed unlike/like pair distances in the specified metric."""
+    distances = nearest_distances(frac, cell, types)
+    return np.array(
+        [[distances[i, j].min() for j in range(types.max() + 1)] for i in range(types.max() + 1)]
+    )
+
+
+class ContactEnvelope:
+    """Empirical lower envelope of nearest-neighbor order statistics in the MD cell."""
+
+    def __init__(self, pdf):
+        self.cell = pdf.cell
+        self.types = pdf.types
+        self.labels = pdf.labels
+        self.lower = {}
+        self.tail_end = {}
+        self.limits = np.full(pdf.pair_index.shape, np.inf)
+
+    def observe(self, frac):
+        for pair, d in nearest_distances(frac, self.cell, self.types).items():
+            d.sort()
+            self.lower[pair] = np.minimum(self.lower.get(pair, d), d)
+            self.tail_end[pair] = max(self.tail_end.get(pair, 0.0), d[0])
+            self.limits[pair] = self.lower[pair][0]
+
+    def check(self, frac):
+        # At rank k, a smaller distance than the minimum kth distance over MD
+        # implies a larger cumulative count than any sampled frame at that radius.
+        reports = []
+        for (i, j), d in nearest_distances(frac, self.cell, self.types).items():
+            d.sort()
+            end = self.tail_end[i, j]
+            mask = (d <= end + 1e-9) & (d < self.lower[i, j] - 1e-9)
+            reports.append(
+                dict(
+                    center=self.labels[i],
+                    neighbor=self.labels[j],
+                    reference_tail_end_A=float(end),
+                    ranks_outside_md=int(mask.sum()),
+                    shortest_reference_A=float(d[0]),
+                )
+            )
+        return reports
 
 
 def vector_text(values):

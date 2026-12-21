@@ -91,7 +91,7 @@ class TestPhysics(unittest.TestCase):
                 exact = quad(integral, 0.37, 21.0, epsabs=1e-12)[0]
                 self.assertAlmostEqual(curve[index], exact, places=11)
 
-    def test_rw_ranges_endpoints_sigma_and_strict_limits(self):
+    def test_rw_ranges_endpoints_sigma_and_inclusive_limits(self):
         data = np.array(
             [
                 [0.0, -3.0, 2.0],
@@ -106,9 +106,13 @@ class TestPhysics(unittest.TestCase):
         assert_allclose(s.rw(curve), 100 * np.sqrt([1 / 5, 5 / 6, 9 / 19]))
         weighted = Spectrum(data, use_sigma=True)
         assert_allclose(weighted.rw(curve), 100 * np.sqrt([0.25 / 2, 4.25 / 3, 5.25 / 9.25]))
-        for rw in ([3, 0, 0], [0, 4, 0], [0, 0, 5]):
+        assert_array_equal(s.targets, [2, 4, 5])
+        self.assertTrue(s.converged([2, 4, 5]))
+        for index in range(3):
+            rw = s.targets.copy()
+            rw[index] = np.nextafter(rw[index], np.inf)
             self.assertFalse(s.converged(rw))
-        self.assertTrue(s.converged([2.999, 3.999, 4.999]))
+        self.assertTrue(s.converged([1.999, 3.999, 4.999]))
         with self.assertRaises(ValueError):
             Spectrum(np.zeros((0, 2)))
         with self.assertRaises(ValueError):
@@ -225,6 +229,9 @@ class TestWorkflow(unittest.TestCase):
             [
                 "--engine",
                 engine,
+                "--fixed-cell",
+                "--out",
+                "fit",
                 "--dr",
                 ".02",
                 "--support",
