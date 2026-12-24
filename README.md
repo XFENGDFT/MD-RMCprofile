@@ -10,11 +10,15 @@
 
 | 使用场景 | 安装 | 验证与示例 |
 | --- | --- | --- |
-| Windows x64 联网 | 完整解压源码，双击 [install.bat](install.bat)。缺少可用 Python 时会下载项目专用解释器 | 看到 `Installation verified` 后双击 [run.bat](run.bat) |
-| Windows x64 离线 | 在联网电脑用 `python make_offline.py` 生成完整 ZIP，复制到目标机，解压后双击 `install.bat` | 无需预装 Python。双击 `run.bat` |
-| Linux 或集群 | 使用 64 位 Python 3.10+，在项目目录执行 `sh install.sh` | 执行 `sh run.sh` |
+| Windows x64 联网 | 完整解压源码，双击 [install.bat](install.bat)。安装器优先使用已有 Conda，缺少时自动引导创建环境 | 看到 `Installation verified` 后双击 [run.bat](run.bat) |
+| Windows x64 离线 | 在联网电脑用 `python make_offline.py` 生成完整 ZIP，复制到目标机，解压后双击 `install.bat` | 无需预装 Python 或 Conda。双击 `run.bat` |
+| Linux 或集群 | 使用 Python 3.10+ 启动安装器，在项目目录执行 `sh install.sh` | 执行 `sh run.sh` |
 
-安装脚本在项目内创建 `.venv`，安装 NumPy 和 SciPy，自动测试两帧 MD 模拟、晶格与离子联合精修。无参数启动仅生成独立的 `mdrmc_demo_*` **合成示例**。已有实验数据请按下文显式选择任务。可选的 Numba、原生 RMCProfile 和 NEP 需另行配置。
+安装目录中的 **`.conda-env` 是独立的 Conda 环境**。Python、NumPy、SciPy 和 pip 由 Conda 管理。Windows x64 采用[固定的包清单](windows-x64.txt)，Linux 采用 [environment.yml](environment.yml)。安装器优先使用现有 Conda，找不到时使用校验过的临时 micromamba。无需手动激活，不向 `base` 安装依赖，也不会覆盖旧版 `.venv`。
+
+安装后自动检查解释器、依赖版本、两帧 MD 模拟和晶格与离子联合精修。无参数启动生成独立的 `mdrmc_demo_*` **合成示例**。处理自己的数据请显式选择任务。Numba、原生 RMCProfile 和 NEP 按需配置。
+
+已有 Conda 的用户可以在安装目录执行 `conda list --prefix ./.conda-env` 查看环境，或先执行 `conda activate ./.conda-env` 再调用 Python。使用 `run.bat` 或 `run.sh` 时会自动选择本项目环境。
 
 ### 用自己的数据运行
 
@@ -34,7 +38,7 @@ sh "$run" --task simulate --engine python --dump dump.xyz --out simulation
 sh "$run" --task fit --engine python --model model.xyz --dump dump.xyz --unit POSCAR --gr G.dat --out fit
 ```
 
-下文中的 `python md_rmc.py` 可直接替换为 PowerShell 的 `& $run` 或 Linux 的 `sh "$run"`。若直接调用 Python，请使用安装目录下的 `.venv` 解释器和脚本完整路径。
+下文中的 `python md_rmc.py` 可直接替换为 PowerShell 的 `& $run` 或 Linux 的 `sh "$run"`。若直接调用 Python，请使用安装目录下的 `.conda-env` 解释器和脚本完整路径。
 
 模拟默认使用 `--engine python`，拟合默认使用独立安装的 [RMCProfile 6.7.9](https://rmcprofile.ornl.gov/)。Windows 可传入 `--rmcprofile "D:\RMCProfile_package\exe\rmcprofile.exe"`，也可设置 `RMCPROFILE_DIR` 为含 `exe` 的安装根目录，或把可执行文件加入 `PATH`。两种任务都可以显式指定下列计算后端。
 
@@ -215,16 +219,16 @@ RMC 快照包含优化早期状态，累积文件仅供查看搜索轨迹。统�
 
 ```powershell
 .\install.bat --check
-.\.venv\Scripts\python.exe -m unittest -v
+.\.conda-env\python.exe -m unittest -v
 ```
 
 Linux 执行
 
 ```sh
 sh install.sh --check
-.venv/bin/python -m unittest -v
+.conda-env/bin/python -m unittest -v
 ```
 
-测试使用临时生成的合成数据，覆盖独立正弦积分、球壳归一化、显式周期镜像枚举、三斜晶格、跨边界移动、原子 ID、错误输入、阈值相等和刚超限、未收敛路径、多随机种子混合帧反演及折叠占位。另有逐帧均值和标准差、分波、独立轴长、单角和双角变化、短接触计数及晶格与离子联合精修测试。缺少 RMCProfile 或可选的 Numba 时，相关测试会明确显示跳过。
+安装测试还会检查损坏的包是否被拒绝、已有环境能否保留、可选依赖安装是否保护 Conda 版本，以及 `--check` 会不会意外创建环境。科学计算测试使用临时生成的合成数据，覆盖独立正弦积分、球壳归一化、显式周期镜像枚举、三斜晶格、跨边界移动、原子 ID、错误输入、阈值相等和刚超限、未收敛路径、多随机种子混合帧反演及折叠占位。另有逐帧均值和标准差、分波、独立轴长、单角和双角变化、短接触计数及晶格与离子联合精修测试。缺少 RMCProfile 或可选的 Numba 时，相关测试会明确显示跳过。
 
 自动模式还覆盖分组提案、逐行回退、来源重建、停滞重启、位点位移和壳层范围。势能接口测试使用可控的替代计算器，检查能量或力超限能否否决已满足三段 Rw 的提案。实际使用 NEP 时仍需单独核验势文件和对照构型。

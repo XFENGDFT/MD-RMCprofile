@@ -2,7 +2,7 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 python=${MD_RMC_PYTHON:-python3}
-if [ -x "$root/.venv/bin/python" ]; then
-    python="$root/.venv/bin/python"
+if [ -x "$root/.conda-env/bin/python" ] && [ -f "$root/.conda-env/conda-meta/history" ]; then
+    python="$root/.conda-env/bin/python"
 fi
-exec "$python" -I "$root/install.py" "$@"
+exec "$python" -I -X utf8 "$root/install.py" "$@"

@@ -1,7 +1,11 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-set "PY=%~dp0.venv\Scripts\python.exe"
+set "CONDA_PREFIX=%~dp0.conda-env"
+set "PY=%CONDA_PREFIX%\python.exe"
+if not exist "%CONDA_PREFIX%\conda-meta\history" goto missing
 if not exist "%PY%" goto missing
+set "PATH=%CONDA_PREFIX%;%CONDA_PREFIX%\Library\bin;%CONDA_PREFIX%\Scripts;%PATH%"
+set "PYTHONNOUSERSITE=1"
 set "PYTHONUTF8=1"
 set "PYTHONHOME="
 set "PYTHONPATH="
@@ -16,6 +20,6 @@ if not defined MD_RMC_NO_PAUSE pause
 exit /b %CODE%
 
 :missing
-echo Run install.bat first. See INSTALL.md.
+echo Project Conda environment missing. Run install.bat first. See INSTALL.md.
 if "%~1"=="" if not defined MD_RMC_NO_PAUSE pause
 exit /b 2

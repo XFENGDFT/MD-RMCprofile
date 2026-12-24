@@ -8,12 +8,12 @@
 
 ## 1. 用有已知答案的示例练习
 
-在安装目录打开 PowerShell。下例将合成数据保存到一个新目录，便于复算。已有同名且非空的目录时请选择新名称。
+在安装目录打开 PowerShell。使用项目自己的 `.conda-env` 运行，已有 Conda 时也可先执行 `conda list --prefix .\.conda-env` 核对安装。下例将合成数据保存到一个新目录，便于复算。已有同名且非空的目录时请选择新名称。
 
 ```powershell
 $root = (Get-Location).Path
 $run = Join-Path $root 'run.bat'
-& "$root\.venv\Scripts\python.exe" "$root\demo.py" --out .\practice
+& "$root\.conda-env\python.exe" "$root\demo.py" --out .\practice
 if ($LASTEXITCODE -ne 0) { throw "请先检查示例日志" }
 Set-Location .\practice
 & $run --task simulate --engine python --dr 0.02 --support 12.7 --rmax 12 --out md_replay
@@ -24,7 +24,7 @@ Linux 端等价操作如下。
 
 ```sh
 root="$PWD"
-"$root/.venv/bin/python" "$root/demo.py" --out ./practice && cd ./practice || exit 1
+"$root/.conda-env/bin/python" "$root/demo.py" --out ./practice && cd ./practice || exit 1
 sh "$root/run.sh" --task simulate --engine python --dr 0.02 --support 12.7 --rmax 12 --out md_replay
 sh "$root/run.sh" --task fit --engine python --dr 0.02 --support 12.7 --moves 300 --out fit_replay
 ```

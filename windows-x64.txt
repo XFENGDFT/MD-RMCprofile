@@ -1,3 +1,27 @@
-# Bundled CPython 3.13 x64 wheels. Keep the general minimums in requirements.txt.
-numpy==2.5.5 --hash=sha256:e0608d1585557b68dcb6a70a41654f7536567960afad79d91752d2863b242b68
-scipy==1.18.1 --hash=sha256:559ed65f60c1af5a03f3912605a1b5114f522c7c32fb23c3376ae8f03219fe28
+# Windows x64. Generated with conda-forge, CPython 3.13 and OpenBLAS.
+@EXPLICIT
+https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.10.23-h4c7d964_0.conda#f1d280d2618de987204102090e83733089c092dc2dd45686fd3dcbe809034f6a
+https://conda.anaconda.org/conda-forge/noarch/python_abi-3.13-9_cp313.conda#9dc0cb6a20ebc7e9bcd8c6868f2bec083c114b0ba20b7118405c036533d5c522
+https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda#2b7ca858879f183ce2dcc65b300f48a0133d5430550f35b23d80d405a0788dbf
+https://conda.anaconda.org/conda-forge/win-64/ucrt-10.0.26100.0-h57928b3_0.conda#3005729dce6f3d3f5ec91dfc49fc75a0095f9cd23bab49efb899657297ac91a5
+https://conda.anaconda.org/conda-forge/win-64/vcomp14-14.51.36247-habf1de7_41.conda#731e043390c9457299484d39e427221fc868a9249540a498a5a4f6456c7744d1
+https://conda.anaconda.org/conda-forge/win-64/vc14_runtime-14.51.36247-habf1de7_41.conda#4e4cb599cdc41bf2109d1464c127b5bcbddf548ce3e322e612afb691338b48f8
+https://conda.anaconda.org/conda-forge/win-64/vc-14.5-ha367084_41.conda#35444c55a92e2f7f7ba26bc70f81e56e52344f7d064c0fd4b40a46a58517b79c
+https://conda.anaconda.org/conda-forge/win-64/bzip2-1.0.8-h0ad9c76_10.conda#04767466ee9227c9c57ab2c6503e0149177d34111c7418d2f420297acb1eb229
+https://conda.anaconda.org/conda-forge/win-64/libexpat-2.8.5-hac47afa_0.conda#70c73d9fd24ad996f2821d1501adae2ca70984b4e2d8faed76227f348ce86078
+https://conda.anaconda.org/conda-forge/win-64/libffi-3.7.0-h3d046cb_1.conda#613e8077c5cca5df7fe84ade7d5050301bee3c6c4c450ffe61d34a349ab4f11c
+https://conda.anaconda.org/conda-forge/win-64/liblzma-5.8.3-hfd05255_1.conda#d36c4a1e1f80fd08e18a407e03622ff2f34dfdd022da6488ad19603dea19e6d5
+https://conda.anaconda.org/conda-forge/win-64/libmpdec-4.0.0-hfd05255_2.conda#f07e451de3db1836b87f7aedf95c8e65cdb06c0e6105329ba24bb5f7b5c75e2a
+https://conda.anaconda.org/conda-forge/win-64/libopenblas-0.3.34-pthreads_h952cde7_2.conda#138056f68cf8f92cb1830fe1ed950d70856cc840f5f4b2569f9e849cb109bf7e
+https://conda.anaconda.org/conda-forge/win-64/libpython-3.13.17-hc6187dd_100_cp313.conda#ea9db37c61ef4ea8cc4a67cb0a88b89760c5fbdc473a400c3374a7bc82e94ac2
+https://conda.anaconda.org/conda-forge/win-64/libsqlite-3.54.1-hf5d6505_100.conda#046f8c344ecca3b1e6367a4304c6c15b4ca084789fe890c2f26740ff6012f6b2
+https://conda.anaconda.org/conda-forge/win-64/libzlib-1.3.2-hfd05255_3.conda#0629c2cc0404d3bb29d6baa7b4ba62da80797015e86de050db81ea5a07050527
+https://conda.anaconda.org/conda-forge/win-64/openssl-3.6.5-hf411b9b_0.conda#bc44625e0c6d83f3e02b5f6adc01e0e3ca7001d3d94e24959591a57f5a011b9a
+https://conda.anaconda.org/conda-forge/win-64/tk-8.6.13-h967ab96_4.conda#f19618a3a82cc483dacf1c70a30367ee7b0c7e71b90f1f80e14feff44fbd3688
+https://conda.anaconda.org/conda-forge/win-64/libblas-3.11.0-11_h0adab6e_openblas.conda#64bf8d49bdd385193c68b56b0a11a256f1d7fa5711edfc9e9c7bcbf2ca25f636
+https://conda.anaconda.org/conda-forge/win-64/python-3.13.17-h254dcb4_100_cp313.conda#fa09467a115086d94019559501cab0f5653405333e5d7bbedaeabf98a1afec3f
+https://conda.anaconda.org/conda-forge/win-64/libcblas-3.11.0-11_h2a8eebe_openblas.conda#b7a1abf138480021b741460f357ac31440715d93fada2c2dad7e2e178bf4d202
+https://conda.anaconda.org/conda-forge/win-64/liblapack-3.11.0-11_hd232482_openblas.conda#0021c607d065b309d5fd19b48f0ebaf94ef3a680feecc3a728ab15900746efa8
+https://conda.anaconda.org/conda-forge/noarch/pip-26.2.2-pyh145f28c_0.conda#5edc68a9d14102ba90d5d41e871163a90c6fa0a60b10fc8b66e44c99b92ae9ae
+https://conda.anaconda.org/conda-forge/win-64/numpy-2.5.4-py313ha8dc839_0.conda#40d5a8c8d5ef5b885ce979fdb82f58b489fbe3cce39055c477717e9f0483f5b5
+https://conda.anaconda.org/conda-forge/win-64/scipy-1.18.1-py313hf327ce8_1.conda#94fea8c843bdde3517794dfcd551de18efc4045a33ad56842f2e85d98943ff20

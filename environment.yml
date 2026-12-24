@@ -1,0 +1,9 @@
+name: md-rmcprofile
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.13
+  - numpy>=1.24
+  - scipy>=1.10
+  - pip

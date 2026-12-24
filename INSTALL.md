@@ -2,105 +2,124 @@
 
 [返回首页](README.md) · [数据准备、模拟、精修与判读](GUIDE.md)
 
-目标是先让程序在一套已知答案的合成数据上跑通，再用自己的实验谱。**基础版可以同时做 MD 模拟和晶格–离子联合精修**。训练势、原生 RMCProfile、Numba 都按需配置。
+**默认创建项目独立的 Conda 环境 `.conda-env`**。基础环境包含 Conda 管理的 Python、NumPy、SciPy 和 pip，支持完整的 MD 模拟和晶格–离子联合精修。程序优先调用已有 Conda。没有 Conda 时，安装器从 conda-forge 取得带 SHA-256 校验的 [micromamba](https://mamba.readthedocs.io/en/latest/user_guide/micromamba.html) 临时创建同格式的环境。程序不会安装全局 Anaconda、执行 `conda init` 或向 `base` 添加计算依赖。
 
-| 目标环境 | 需要准备 | 第一次运行 |
+| 环境 | 准备 | 操作 |
 | --- | --- | --- |
-| Windows x64，可以联网 | [源码 ZIP](https://github.com/XFENGDFT/MD-RMCprofile/archive/refs/heads/main.zip)，完整解压 | 双击 `install.bat`，成功后双击 `run.bat` |
-| Windows x64，不能联网或没有 Python | 从联网机带入下文生成的 `MD-RMCprofile-Windows-x64.zip` | 完整解压，双击 `install.bat`，再双击 `run.bat` |
-| Linux 工作站或集群 | 64 位 Python 3.10+，带 `venv` 和 `ensurepip`，适用的 NumPy、SciPy 二进制包 | `sh install.sh` 后执行 `sh run.sh` |
-| 已安装，想复核环境 | 保持原安装位置 | Windows 用 `.\install.bat --check`，Linux 用 `sh install.sh --check` |
+| Windows x64，联网 | [下载源码 ZIP](https://github.com/XFENGDFT/MD-RMCprofile/archive/refs/heads/main.zip)，完整解压 | 双击 `install.bat`，成功后双击 `run.bat` |
+| Windows x64，离线 | 从联网电脑带入下文的 `MD-RMCprofile-Windows-x64-Conda.zip`，无需预装 Python 和 Conda | 完整解压，双击 `install.bat`，再双击 `run.bat` |
+| Linux x86_64 / ARM64 | Python 3.10+ 启动安装器，建议优先加载集群的 Conda 模块 | `sh install.sh` 后执行 `sh run.sh` |
+| 已有旧版 `.venv` | 在原项目目录更新源码，或将新版完整解压到新目录 | 重新执行安装脚本。旧环境保留，启动器只使用 `.conda-env` |
 
-## 1. Windows 首次安装
+## 1. Windows 一键安装和验收
 
-1. 在资源管理器中解压整个 ZIP，进入包含 `install.bat`、`install.py`、`md_rmc.py` 的目录。不要从压缩包预览窗口直接运行。建议用普通用户有写权限、路径相对较短且准备长期保留的目录。以下示例假设安装在 `D:\Tools\MD-RMCprofile`。
-2. 双击 **install.bat**。程序在安装目录创建 `.venv`，用 pip 安装 [基础依赖](requirements.txt)，检查包依赖关系和导入，然后运行临时的合成模拟与精修。看到 `PASS (python)` 和 `Installation verified` 表示自检通过。无需全局安装依赖或激活环境。
-3. 双击 **run.bat** 保存一次完整示例。控制台的 `Synthetic example` 行给出新目录。打开其中的 `simulation\simulation.csv`、`fit\fit.csv` 和 `fit\summary.json`。再次双击会另建示例，原有结果保留。
-4. 实验数据放在独立的工作目录，按 [操作手册](GUIDE.md) 传入任务参数。双击启动默认只处理合成数据。
+1. 完整解压，进入能同时看到 `install.bat`、`install.py`、`md_rmc.py` 和 `windows-x64.txt` 的目录。建议使用普通用户可写的短路径，例如 `D:\Tools\MD-RMCprofile`。安装后不要移动这个目录。
+2. 双击 **install.bat**。首次安装会创建 `.conda-env`，按 [Windows 锁定清单](windows-x64.txt) 安装 25 个 Conda 包，含 Python 3.13.17、NumPy 2.5.4、SciPy 1.18.1 和 OpenBLAS。联网版使用 conda-forge，完整离线版自动从本地 `conda-packages` 逐项核验并安装。
+3. 检查控制台中的 `Conda Python` 路径。安装器检查 Conda 包记录、解释器前缀、包依赖、库版本，再运行临时的两帧模拟和联合精修。出现 `PASS (python)` 和 `Installation verified` 表示基础自检通过。
+4. 双击 **run.bat**，控制台会显示 `Synthetic example` 和一个新的 `mdrmc_demo_*` 目录。查看 `simulation\simulation.csv`、`fit\fit.csv` 和 `fit\summary.json`。无参数启动只计算合成示例。处理实验数据请按[操作手册](GUIDE.md)传入任务参数。
 
-若想保留日志，在安装目录地址栏输入 `powershell`，按回车，执行下列命令。`MD_RMC_NO_PAUSE` 用于脚本调用，设置仅作用于本终端及其子进程。
+### 检查、激活和运行
+
+启动器直接调用 `.conda-env\python.exe`，为本次运行设置库路径和 `CONDA_PREFIX`。无需手工激活。以下命令在项目目录的 PowerShell 中执行，适用于已装好环境的所有机器。
 
 ```powershell
+.\install.bat --check
+.\.conda-env\python.exe -c "import sys,numpy,scipy; print(sys.prefix,numpy.__version__,scipy.__version__)"
+.\run.bat --help
+```
+
+如果本机已有 Conda，还可在 Anaconda Prompt 或已经加载 Conda 的 PowerShell 中查看、激活和退出。环境使用目录前缀，即使不同项目副本同名也可以分别管理。
+
+```powershell
+conda list --prefix .\.conda-env
+conda run --prefix .\.conda-env python demo.py --check
+conda activate .\.conda-env
+python -c "import sys; print(sys.executable)"
+conda deactivate
+```
+
+无预装 Conda 的机器也能运行全部基础任务。临时 micromamba 在建环境后释放，不会向系统 PATH 添加 `conda` 命令。可检查 `.conda-env\conda-meta\history` 和各包的 JSON 记录。
+
+### 首次安装的解释器和管理器
+
+`install.bat` 优先复用已建好的项目 Conda 环境。首次安装时，安装器本身可以由本机 64 位 Python 3.10+ 启动。完整离线包自带引导解释器。联网电脑没有可用 Python 时，会通过系统 `curl.exe` 下载 [Python NuGet 包](https://www.nuget.org/packages/python/)，用 `certutil.exe` 比对固定 SHA-256，再用 `tar.exe` 解压到 `.python-3.13.17`。引导解释器只负责安装，计算由项目 Conda Python 执行。
+
+程序先检查 `MD_RMC_CONDA`、`CONDA_EXE` 和 PATH 中的 Conda。若需要指定安装器使用的解释器或已有 Conda 的路径，可在首次运行前设置下列变量。请按本机实际位置替换，可只指定其中一个。`MD_RMC_CONDA` 应指向可执行程序，在 Windows 通常为 `Scripts\conda.exe`。
+
+```powershell
+$env:MD_RMC_CONDA = 'D:\Miniforge3\Scripts\conda.exe'
+$env:MD_RMC_PYTHON = 'D:\Miniforge3\python.exe'
 $env:MD_RMC_NO_PAUSE = '1'
 .\install.bat *> install.log
 $code = $LASTEXITCODE
 Get-Content -Encoding UTF8 .\install.log -Tail 20
 if ($code -ne 0) { throw "安装失败，退出码 $code" }
-.\install.bat --check
-.\run.bat --help
-```
-
-### Windows 如何选择 Python
-
-- 已有本项目的 `.venv` 时优先复用。新装时可以显式设置 `MD_RMC_PYTHON` 为 64 位 Python 3.10+ 的可执行文件路径。不要把附加参数写到路径变量中。
-- 完整离线包默认使用随包的 CPython 3.13.17 x64。请在全新解压位置安装，保持 `MD_RMC_PYTHON` 未设置，避免其他解释器与随附的 `cp313` 二进制包不匹配。
-- 普通源码版依次尝试已解压的项目专用 Python、`py -3`、`python`。均不可用时，Windows x64 脚本使用系统的 `curl.exe` 下载 [Python NuGet 包](https://www.nuget.org/packages/python/)，用 `certutil.exe` 比较脚本内固定的 SHA-256，再用 `tar.exe` 解压到 `.python-3.13.17`。此目录是虚拟环境的基础解释器，请保留。详见 [Python 的 Windows 发行方式](https://docs.python.org/3/using/windows.html)。
-- 安装脚本不改系统 PATH。联网安装需要能访问所用的 Python 包索引和下载站点。网络受限时使用完整离线包，无需禁用证书检查。
-
-首次指定其他解释器的例子如下。路径请换成本机实际值。
-
-```powershell
-$env:MD_RMC_PYTHON = 'D:\Python313\python.exe'
-.\install.bat
-.\.venv\Scripts\python.exe -m pip check
 ```
 
 ## 2. 制作 Windows x64 完整离线包
 
-**GitHub 的源码 ZIP 不含二进制包**。在有网络、装有 Python 3.10+ 的电脑上，进入完整源码目录。打包器仅用 Python 标准库，可在不同操作系统上制作 Windows x64 包。
+GitHub 源码 ZIP 不含二进制依赖。用联网电脑上的 Python 3.10+ 在完整源码目录运行下列命令。打包器只需标准库，支持从其他操作系统制作 Windows 包。
 
 ```powershell
 python .\make_offline.py
-Get-FileHash .\MD-RMCprofile-Windows-x64.zip -Algorithm SHA256
+Get-FileHash .\MD-RMCprofile-Windows-x64-Conda.zip -Algorithm SHA256
 ```
 
-打包器从 NuGet 读取 CPython，从 PyPI 查询并下载指定的 Windows x64 wheel。它按白名单收集源码、说明和测试，逐个核对三个依赖的 SHA-256，检查 ZIP 完整性并输出成品哈希。已有同名 ZIP 时停止。可用 `--out D:\Transfer\mdrmc-v2.zip` 指定其他文件，父目录须存在。
+成品包含项目源码、文档、测试及以下 27 个原始依赖文件。打包器逐个核对 SHA-256，校验 ZIP 完整性，拒绝覆盖同名文件。新名称可用 `--out D:\Transfer\mdrmc-v2.zip` 指定，父目录必须存在。
 
-若已有包缓存，将下列三个原始文件放入同一目录，执行 `python .\make_offline.py --cache D:\Cache\mdrmc`。该模式无需联网。
-
-| 缓存文件 | 校验值位置 |
+| 文件 | 用途及校验值 |
 | --- | --- |
-| `python.3.13.17.nupkg` | [install.bat](install.bat) 中的 `DIGEST` |
-| `numpy-2.5.5-cp313-cp313-win_amd64.whl` | [windows-x64.txt](windows-x64.txt) |
-| `scipy-1.18.1-cp313-cp313-win_amd64.whl` | [windows-x64.txt](windows-x64.txt) |
+| `python.3.13.17.nupkg` | 安装器的引导 Python，校验值见 [install.bat](install.bat) |
+| `micromamba-2.10.0-1.tar.bz2` | 无 Conda 时使用的临时环境管理器，校验值见 [install.py](install.py) |
+| 25 个 `.conda` 文件 | 计算环境，文件名与 SHA-256 见 [windows-x64.txt](windows-x64.txt) |
 
-把 ZIP 和单独记录的哈希传到目标机。使用 `Get-FileHash` 核对传输前后的值，解压后保持 `wheelhouse` 与 `install.bat` 同级。双击安装时会自动使用本地包以及 pip 的 `--no-index --require-hashes`。原始包内附各自的许可文件。此基础包只面向 Windows x64，未包含 Numba、RMCProfile、ASE、Calorine、NEP 势或实验数据。
+离线复制后，先核对 ZIP 的 SHA-256，再完整解压并双击安装。请保留 `conda-packages` 目录。已备齐依赖时，`python make_offline.py --cache D:\Cache\mdrmc` 可完全离线重建 ZIP，缓存目录须直接包含上述文件。已有安装器 Python 的机器还可以从源码目录执行 `.\install.bat --offline D:\Cache\mdrmc`。`--offline` 需要 Conda 包，旧版的 NumPy 和 SciPy wheel 不能代替整套 Conda 依赖。
 
 ## 3. Linux 与无外网集群
 
 ### 联网安装
 
-下载并解压源码，或使用 Git。若源码已在本地，从进入项目目录开始即可。
+若已有源码，从进入项目目录开始。已有 Conda 可在安装前加载。`MD_RMC_PYTHON` 和 `MD_RMC_CONDA` 可分别指定启动安装器的 Python 和 Conda 可执行文件。
 
 ```sh
 git clone https://github.com/XFENGDFT/MD-RMCprofile.git "$HOME/MD-RMCprofile"
 cd "$HOME/MD-RMCprofile"
 python3 -V
-python3 -c "import venv, ensurepip, platform; print(platform.machine())"
 sh install.sh
 sh install.sh --check
 sh run.sh
 ```
 
-如果使用软件模块或管理好的 Python 环境，先加载对应版本。可在第一次安装前指定 `export MD_RMC_PYTHON=/path/to/python3`。批处理作业也需要能访问这个基础解释器及其运行库。项目使用 [Python venv](https://docs.python.org/3/library/venv.html)，请在计算节点可见的最终位置创建环境。
+Linux 按 [environment.yml](environment.yml) 求解对应平台的依赖。环境路径为 `$PWD/.conda-env`。若需要手动管理，也可在全新副本中运行 `conda env create --prefix "$PWD/.conda-env" --file environment.yml`，然后执行 `sh install.sh --check`。环境文件和固定包清单分别遵循 [Conda 环境文件规范](https://conda.org/learn/ceps/cep-0024/) 和 [Conda 显式包清单](https://docs.conda.io/projects/conda/en/latest/user-guide/tasks/manage-environments.html)。
 
-### 离线 wheel 目录
+### 集群离线安装
 
-在与目标节点的系统、CPU 架构、Python 主次版本及二进制兼容性匹配的联网环境中下载。`x86_64` 和 `aarch64` 的二进制包须分开准备。
+在与目标节点相同 CPU 架构、Linux 运行库兼容的联网机器上创建基础环境。分别为 x86_64 和 aarch64 准备包，不能混用。下面的命令从已安装的 conda-forge 环境导出带 SHA-256 的显式清单，下载原始包并逐个核对。只复制包及源码，不复制已有环境目录。
 
 ```sh
-python3 -m pip download --only-binary=:all: -r requirements.txt -d wheelhouse
+mkdir -p conda-packages
+conda list --prefix "$PWD/.conda-env" --explicit --sha256 > conda-packages/explicit.txt
+python3 - <<'PY'
+from pathlib import Path
+import platform
+from install import FORGE, MAMBA, MAMBA_HASH, fetch, locked_packages
+
+dest = Path("conda-packages")
+subdir = {"x86_64": "linux-64", "aarch64": "linux-aarch64"}[platform.machine()]
+packages = list(locked_packages(dest / "explicit.txt"))
+packages.append((f"{FORGE}/{subdir}/{MAMBA}", MAMBA_HASH[subdir]))
+for url, digest in packages:
+    (dest / url.rsplit("/", 1)[-1]).write_bytes(fetch(url, digest))
+PY
 ```
 
-把源码和 `wheelhouse` 一起传到目标机。在该机源码目录执行
+将源码和 `conda-packages` 传到集群，在节点可见的安装目录使用本地包。此模式使用 `explicit.txt` 指定的实际版本。安装后在计算作业中使用 `sh /实际路径/run.sh` 即可。
 
 ```sh
-sh install.sh --offline ./wheelhouse
+sh install.sh --offline ./conda-packages
 sh install.sh --check
-.venv/bin/python -m unittest -v
+.conda-env/bin/python -m unittest -v
 ```
-
-如果还需要 Numba，在下载命令末尾追加 `numba`，安装时加 `--numba`。Windows 已有匹配的 Python 时也支持 `.\install.bat --offline D:\wheels`。此处的 `--offline DIR` 使用用户准备的包目录和通用依赖版本条件，用户负责验证来源。Windows 完整离线包请直接双击安装，以启用随包的版本和哈希锁定。命令参数可查阅 [pip download](https://pip.pypa.io/en/stable/cli/pip_download/) 和 [pip install](https://pip.pypa.io/en/stable/cli/pip_install/)。
 
 ### Slurm 示例
 
@@ -127,7 +146,7 @@ sh "$root/run.sh" --task fit --engine numba --strategy auto \
 
 ## 4. 可选后端和势能检查
 
-下列命令均在安装目录执行。Windows 完整离线包仅带基础依赖，扩展安装建议使用单独解压的源码版，或指定备有全部兼容包的 `--offline DIR`。
+下列命令均在安装目录执行。基础依赖由 Conda 管理，可选后端使用项目环境里的 pip，明确固定已安装的 NumPy 和 SciPy 版本。完整离线包仅含基础依赖。需要扩展时可使用联网源码版，或将额外依赖及其所有兼容 wheel 放入 `--offline DIR` 指定的目录。
 
 ### Numba
 
@@ -151,12 +170,12 @@ export NUMBA_NUM_THREADS=4
 
 ```powershell
 $env:RMCPROFILE_DIR = 'D:\Tools\RMCProfile_package'
-.\.venv\Scripts\python.exe .\demo.py --check --engine rmcprofile --rmcprofile "$env:RMCPROFILE_DIR\exe\rmcprofile.exe"
+.\.conda-env\python.exe .\demo.py --check --engine rmcprofile --rmcprofile "$env:RMCPROFILE_DIR\exe\rmcprofile.exe"
 ```
 
 ```sh
 export RMCPROFILE_DIR="$HOME/RMCProfile_package"
-.venv/bin/python demo.py --check --engine rmcprofile --rmcprofile "$RMCPROFILE_DIR/exe/rmcprofile"
+.conda-env/bin/python demo.py --check --engine rmcprofile --rmcprofile "$RMCPROFILE_DIR/exe/rmcprofile"
 ```
 
 也可将可执行文件所在目录加入 PATH。`RMCPROFILE_DIR` 指向包含 `exe` 子目录的安装根目录。`--rmcprofile` 指向程序文件本身，不接受 `.bat` 或 `.cmd`。原生程序只负责静态分波计数，MD 样本选择、精修和判定仍由本项目完成。
@@ -172,25 +191,25 @@ export RMCPROFILE_DIR="$HOME/RMCProfile_package"
 在安装目录执行以下命令，保留版本和测试结果。仅 Git 克隆的目录可用 `git rev-parse HEAD` 记录提交号。用 ZIP 安装时可记录 ZIP 的 SHA-256。
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip freeze > packages.txt
-.\.venv\Scripts\python.exe -m unittest -v
+.\.conda-env\python.exe -m pip freeze > packages.txt
+.\.conda-env\python.exe -m unittest -v
 ```
 
 ```sh
-.venv/bin/python -m pip freeze > packages.txt
-.venv/bin/python -m unittest -v
+.conda-env/bin/python -m pip freeze > packages.txt
+.conda-env/bin/python -m unittest -v
 ```
 
-`OK (skipped=...)` 表示有可选后端未覆盖，明细见测试行中的 `skipped`。安装脚本的 `--check` 只复核现有环境，不安装依赖。`--check` 与 `--offline` 不能同时使用。
+在有 Conda 的机器上，另可执行 `conda list --prefix ./.conda-env --explicit --sha256` 记录 Conda 包。`OK (skipped=...)` 表示有可选后端未覆盖，明细见测试行中的 `skipped`。安装脚本的 `--check` 只复核现有环境，不安装依赖。`--check` 与 `--offline` 不能同时使用。
 
 | 现象 | 处理方法 |
 | --- | --- |
 | 找不到脚本、双击窗口立即关闭 | 确认已解压全部文件，在安装目录的 PowerShell 用 `.\install.bat` 查看完整错误 |
-| 找不到 `venv`、`ensurepip` 或无法创建环境 | 选带这些模块的 64 位 Python 3.10+，检查安装目录写权限和磁盘空间 |
-| 下载失败或无对应二进制包 | 检查网络、系统架构和解释器版本。Windows x64 可直接使用完整离线包，集群重新准备匹配的 wheel |
+| 找不到 Conda 或安装器 Python | Windows x64 可直接用完整离线包，Linux 先加载 Python 或 Conda 模块。检查 `MD_RMC_CONDA` 和 `MD_RMC_PYTHON` 指向的可执行文件 |
+| 下载失败或无对应二进制包 | 检查网络、系统架构和解释器版本。Windows x64 可直接使用完整离线包，集群重新准备与目标架构匹配的 Conda 包和 `explicit.txt` |
 | SHA-256 不符、`Incomplete private runtime` | 停止使用该副本，重新核对可信来源的包与哈希，在全新路径解压。不要跳过校验 |
-| `Missing or incomplete .venv` 或迁移后找不到 DLL | 复核基础 Python 是否仍在原位，必要时在最终目录重新安装，避免跨目录复制虚拟环境 |
+| `Missing or incomplete .conda-env`、找不到 DLL 或环境记录缺失 | 先看 `conda-meta/history` 和安装日志。确认临时目录、项目目录有写权限且路径足够短。对不完整的环境，建议在新解压的副本中重装，安装器不会清空已有目录 |
 | 找不到 RMCProfile | 基础版给拟合命令加 `--engine python`，或按上节指定原生可执行文件 |
 | 计算完成但退出码为 3 | 打开输出的 `summary.json` 逐段读 `rw_percent`、`passed` 与 `stop_reason`，详见 [操作手册](GUIDE.md) |
 
-**升级**时先保存输入、结果和版本记录。Git 工作区无未提交改动时可用 `git pull --ff-only`，随后重新执行安装脚本和自检。ZIP 版请在新位置完整解压后重新安装。**卸载**时先将需要的实验数据和示例结果另存，再移除该副本的 `.venv`、项目专用 `.python-3.13.17` 以及不再使用的源码和下载包。保留系统 Python 和其他项目的环境。
+**升级**前保留输入、结果和环境记录。Git 工作区无本地改动时可用 `git pull --ff-only`，随后重新执行安装脚本和 `--check`。已存在的项目 Conda 环境会复用，依赖锁发生变化时请在新目录部署新版本。**卸载**时请先将数据、结果和日志另存。若已在终端激活此环境，先 `conda deactivate`，然后在项目目录执行 `conda env remove --prefix ./.conda-env`。无 Conda 命令的机器可在关闭运行中的程序后，移除当前项目副本的 `.conda-env` 和专用引导目录 `.python-3.13.17`。不要删除系统 Conda、`base`、旧版 `.venv` 或其他项目环境。
